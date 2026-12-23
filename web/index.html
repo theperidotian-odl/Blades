@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Blades: the TTRPG arena</title>
+<style>
+  body { font: 15px/1.4 system-ui, sans-serif; margin: 0; background: #14110f; color: #e8e0d0; }
+  main { max-width: 980px; margin: 0 auto; padding: 1rem; }
+  h1 { margin: .2rem 0; letter-spacing: .1em; }
+  button { background: #7a1f1f; color: #fff; border: 0; padding: .5rem 1rem; margin-right: .5rem; cursor: pointer; border-radius: 4px; }
+  pre { background: #1d1916; padding: 1rem; overflow: auto; max-height: 360px; border: 1px solid #3a322b; white-space: pre-wrap; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  th, td { border-bottom: 1px solid #3a322b; padding: 3px 6px; text-align: left; }
+  footer { font-size: 11px; color: #9a8f7e; margin-top: 2rem; }
+</style>
+</head>
+<body>
+<main>
+  <h1>BLADES</h1>
+  <p id="seed"></p>
+  <button id="next">Next fight</button><button id="auto">Auto-play</button>
+  <h3 id="headline"></h3>
+  <pre id="log"></pre>
+  <h2>Standings</h2>
+  <table id="standings"></table>
+  <footer id="attribution"></footer>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>
