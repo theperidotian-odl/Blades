@@ -7,6 +7,7 @@
   "scripts": {
     "sim": "tsx src/cli.ts",
     "test": "tsx --test test/*.test.ts",
+    "balance": "tsx scripts/balance.ts",
     "typecheck": "tsc --noEmit",
     "build:web": "esbuild src/web.ts --bundle --format=esm --outfile=web/app.js"
   },

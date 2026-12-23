@@ -196,11 +196,11 @@ class Combatant5e extends BaseCombatant {
     let r = d20(this.rng, mode);
     if (this.race === "halfling" && r.value === 1) r = { value: this.rng.d(20), dice: r.dice }; // Lucky
     const crit = r.value === 20;
-    const hit = r.value !== 1 && (crit || r.value + bonus >= foe.ac);
+    const hit = r.value !== 1 && (crit || r.value + bonus >= ctx.ac(foe));
     const wasHidden = this.hidden;
     this.hidden = false;
     this.guidedBy = false;
-    ctx.log(`${this.name} attacks with ${w.name}: d20=${r.dice.join("/")} ${signed(bonus)} vs AC ${foe.ac}${mode !== "normal" ? ` (${mode})` : ""} - ${crit ? "CRIT" : hit ? "hit" : "miss"}.`);
+    ctx.log(`${this.name} attacks with ${w.name}: d20=${r.dice.join("/")} ${signed(bonus)} vs AC ${ctx.ac(foe)}${mode !== "normal" ? ` (${mode})` : ""} - ${crit ? "CRIT" : hit ? "hit" : "miss"}.`);
     if (!hit) return false;
     let dmgExpr = w.dmg;
     let dmg = crit ? rollCrit(this.rng, dmgExpr) : roll(this.rng, dmgExpr);
@@ -235,10 +235,10 @@ class Combatant5e extends BaseCombatant {
     const r = d20(this.rng, mode);
     const bonus = this.spellAttackBonus();
     const crit = r.value === 20;
-    const hit = r.value !== 1 && (crit || r.value + bonus >= foe.ac);
+    const hit = r.value !== 1 && (crit || r.value + bonus >= ctx.ac(foe));
     this.guidedBy = false;
     this.hidden = false;
-    ctx.log(`${this.name} casts ${label}: d20=${r.dice.join("/")} ${signed(bonus)} vs AC ${foe.ac} - ${crit ? "CRIT" : hit ? "hit" : "miss"}.`);
+    ctx.log(`${this.name} casts ${label}: d20=${r.dice.join("/")} ${signed(bonus)} vs AC ${ctx.ac(foe)} - ${crit ? "CRIT" : hit ? "hit" : "miss"}.`);
     if (hit) foe.receiveDamage(crit ? rollCrit(this.rng, dice) : roll(this.rng, dice), type, ctx, label);
     return hit;
   }
@@ -264,8 +264,8 @@ class Combatant5e extends BaseCombatant {
         const canHide = !this.hidden && (this.rec.level >= 2 || ctx.round === 1);
         if (canHide) {
           const check = d20(this.rng).value + mod(this.abil.dex) + this.prof * 2; // expertise in Stealth
-          this.hidden = check >= foe.perceptionDc();
-          ctx.log(`${this.name} tries to hide: ${check} vs ${foe.perceptionDc()} - ${this.hidden ? "hidden" : "seen"}.`);
+          this.hidden = check >= ctx.perception(foe);
+          ctx.log(`${this.name} tries to hide: ${check} vs ${ctx.perception(foe)} - ${this.hidden ? "hidden" : "seen"}.`);
           if (this.rec.level < 2) break;
         }
         this.weaponAttack(foe, ctx);
@@ -273,16 +273,19 @@ class Combatant5e extends BaseCombatant {
       }
       case "wizard": {
         const dice = this.rec.level >= 5 ? "2d10" : "1d10";
-        if (this.slots[1] > 0 && this.rec.level >= 3 && foe.ac > 12) {
+        if (this.slots[1] > 0 && this.rec.level >= 3 && ctx.ac(foe) > 12) {
           this.slots[1]--;
           for (let i = 0; i < 3 && !foe.down; i++) this.spellAttack(foe, ctx, "Scorching Ray", "2d6", "fire");
-        } else if (this.slots[0] > 0 && foe.ac >= 15) {
+        } else if (this.slots[0] > 0 && ctx.ac(foe) >= 15) {
           this.slots[0]--;
           const darts = 3;
           let total = 0;
           for (let i = 0; i < darts; i++) total += roll(this.rng, "1d4+1");
           ctx.log(`${this.name} casts Magic Missile (${darts} darts).`);
           foe.receiveDamage(total, "force", ctx, "Magic Missile");
+        } else if (this.slots[0] > 0) {
+          this.slots[0]--;
+          this.spellAttack(foe, ctx, "Chromatic Orb", "3d8", "fire");
         } else {
           this.spellAttack(foe, ctx, "Fire Bolt", dice, "fire");
         }
@@ -297,9 +300,12 @@ class Combatant5e extends BaseCombatant {
         } else if (this.slots[0] > 0 && ctx.round === 1) {
           this.slots[0]--;
           this.spellAttack(foe, ctx, "Guiding Bolt", "4d6", "radiant");
-        } else if (foe.ac >= 17) {
+        } else if (this.slots[0] > 0) {
+          this.slots[0]--;
+          this.spellAttack(foe, ctx, "Inflict Wounds", "3d10", "necrotic");
+        } else if (ctx.ac(foe) >= 17) {
           const dc = this.spellDc();
-          const save = d20(this.rng).value + foe.saveBonus("reflex");
+          const save = d20(this.rng).value + ctx.save(foe, "reflex");
           ctx.log(`${this.name} casts Sacred Flame (DC ${dc}): foe rolls ${save}.`);
           if (save < dc) foe.receiveDamage(roll(this.rng, cantrip), "radiant", ctx, "Sacred Flame");
         } else {
@@ -340,17 +346,17 @@ class Monster5eCombatant extends BaseCombatant {
       const mode = combineModes(foe.hasCondition("prone") || false, this.hasCondition("poisoned"));
       const r = d20(this.rng, mode);
       const crit = r.value === 20;
-      const hit = r.value !== 1 && (crit || r.value + atk.bonus >= foe.ac);
-      ctx.log(`${this.name} uses ${atk.name}: d20=${r.dice.join("/")} ${signed(atk.bonus)} vs AC ${foe.ac} - ${crit ? "CRIT" : hit ? "hit" : "miss"}.`);
+      const hit = r.value !== 1 && (crit || r.value + atk.bonus >= ctx.ac(foe));
+      ctx.log(`${this.name} uses ${atk.name}: d20=${r.dice.join("/")} ${signed(atk.bonus)} vs AC ${ctx.ac(foe)} - ${crit ? "CRIT" : hit ? "hit" : "miss"}.`);
       if (!hit) continue;
       const dmg = crit ? rollCrit(this.rng, atk.dmg) : roll(this.rng, atk.dmg);
       foe.receiveDamage(dmg, atk.type, ctx, `${this.name}'s ${atk.name}`);
       if (atk.prone && !foe.down) {
-        const s = d20(this.rng).value + foe.saveBonus("fortitude");
+        const s = d20(this.rng).value + ctx.save(foe, "fortitude");
         if (s < atk.prone.dc) { foe.addCondition("prone", 1); ctx.log(`${foe.name} is knocked prone (${s} vs DC ${atk.prone.dc}).`); }
       }
       if (atk.poison && !foe.down) {
-        const s = d20(this.rng).value + foe.saveBonus("fortitude");
+        const s = d20(this.rng).value + ctx.save(foe, "fortitude");
         const p = roll(this.rng, atk.poison.dmg);
         foe.receiveDamage(s >= atk.poison.dc ? Math.floor(p / 2) : p, "poison", ctx, `${this.name}'s poison`);
         if (s < atk.poison.dc && foe.hp <= 0) break;

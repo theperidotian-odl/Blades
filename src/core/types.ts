@@ -16,6 +16,14 @@ export type Condition = "prone" | "poisoned" | "offGuard";
 export interface FightCtx {
   rng: Rng;
   round: number;
+  /** Cross-system damage conversion for the attack currently being resolved (1 within a system). */
+  damageFactor: number;
+  /** Effective AC of `foe` for the acting combatant, after cross-system level-inflation is neutralized. */
+  ac(foe: Combatant): number;
+  /** Effective save bonus of `foe`, translated the same way. */
+  save(foe: Combatant, kind: SaveKind): number;
+  /** Effective perception DC of `foe`. */
+  perception(foe: Combatant): number;
   log: (text: string) => void;
 }
 
@@ -35,6 +43,14 @@ export interface Combatant {
   hp: number;
   readonly maxHp: number;
   readonly ac: number;
+  /** Typical level 1 hit points in this combatant's system; used to convert damage across systems. */
+  readonly hpScale: number;
+  /**
+   * How much of this combatant's d20 numbers (attack, AC, saves, DCs) come from level scaling that
+   * other systems do not have. Pathfinder 2e adds level to everything; the others barely grow.
+   * The arena subtracts it when two systems meet so level does not double count.
+   */
+  readonly inflation: number;
   readonly down: boolean;
   saveBonus(kind: SaveKind): number;
   /** Perception-type DC used by Hide / Feint style abilities (10 + modifier). */

@@ -31,6 +31,8 @@ A `SystemModule` knows how to generate a character, spawn bestiary monsters, bui
 | Damage | `receiveDamage(amount, type)`; the defender applies its own resistances, vulnerabilities and special rules (rage, undead fortitude, relentless endurance...). |
 | Conditions | `prone`, `poisoned`, `offGuard`. Each defender and attacker interprets them by its own rules (5e gives advantage vs prone melee, PF2e gives -2 AC, and so on). |
 | Hide / feint | The attacker rolls its own skill check against `foe.perceptionDc()`. |
+| Damage scale | Systems have very different HP. When two systems meet, damage is multiplied by `defender.hpScale / attacker.hpScale` (class-average HP by level: 5e 10.5 + 6.9/level, Shadowdark 5.5 + 3.7/level, PF2e 18 + 10/level), so a hit means the same fraction of the foe's health. Same-system fights are untouched. Switch off with `runFight(..., { normalize: false })`. |
+| Level inflation | PF2e adds level to attacks, AC, saves and DCs; the others barely grow. Across systems each side's `inflation` (PF2e: level - 1) is subtracted, so level is not double counted. Applied through `ctx.ac`, `ctx.save`, `ctx.perception`. |
 | Monster scale | Characters have a level, monsters a threat on the same scale (5e CR; PF2e level mapped to a CR-like number). |
 
 ## League loop
@@ -53,7 +55,7 @@ A `SystemModule` knows how to generate a character, spawn bestiary monsters, bui
 - Spell lists are tiny (one or two spells per caster). Next: broader lists per system.
 - Reactions (attacks of opportunity, Shield Block) are not modeled.
 - Level cap 5; character options are limited to a few classes per system.
-- Balance is untuned. In a first 400-match run Pathfinder 2e fighters won about 80% and Shadowdark about 25%. Needs a tuning pass, mostly bestiary data and the Shadowdark monster values.
+- Balance: `npm run balance` (scripts/balance.ts) runs a cross-system round robin. After the first tuning pass, cross-system win rates at level 1 are roughly 5e 60%, PF2e 63%, Shadowdark 25%. Shadowdark casters and thieves stay weak, and the PF2e fighter is the strongest class. Shadowdark level 1 characters start at max hit die as an arena house rule. Keep tuning once real stat blocks are in.
 - Next systems: Pathfinder 1e, D&D 2e, Dungeon Crawl Classics (funnel-style 0-level and DCC's spell and crit tables), Warhammer Fantasy RP (needs the user's PDFs).
 - Party modes after 1v1 is stable.
 - Visual arena view and a scheduled slate of fights.

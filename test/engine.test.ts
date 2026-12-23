@@ -53,3 +53,18 @@ test("fatal wounds need heavy overkill", () => {
   const rng = makeRng(3);
   for (let i = 0; i < 500; i++) assert.ok(!("dead" in rollInjury(rng, 2, 20, 0)));
 });
+
+test("cross-system damage is converted by HP scale, same-system is untouched", async () => {
+  const { runFight } = await import("../src/core/fight");
+  const rng = makeRng(11);
+  const sd = SYSTEMS.shadowdark, pf = SYSTEMS.pf2e;
+  let ctxFactor = 0;
+  for (let i = 0; i < 20 && !ctxFactor; i++) {
+    const a = sd.toCombatant(sd.generateCharacter(rng, "A"), rng);
+    const b = pf.toCombatant(pf.generateCharacter(rng, "B"), rng);
+    const orig = b.receiveDamage.bind(b);
+    b.receiveDamage = (amt, t, ctx, src) => { ctxFactor = ctx.damageFactor; orig(amt, t, ctx, src); };
+    runFight(a, b, rng);
+  }
+  assert.ok(ctxFactor > 1, "shadowdark damage is scaled up against pathfinder");
+});

@@ -57,7 +57,7 @@ function generate(rng: Rng, name: string): FighterRecord {
     case "cleric": Object.assign(data, { weapon: "mace", armorBonus: 2, dexCap: 3, shield: true, slots: 4 }); break;
   }
   data.maxHp = ANCESTRY_HP[ancestry] + CLASS_HP[role] + mods.con;
-  return { id: "", name, system: "pf2e", kind: "character", role, level: 1, xp: 0, data, injuries: [], wins: 0, losses: 0, draws: 0, elo: 1000, alive: true };
+  return { id: "", name, system: "pf2e", kind: "character", role, level: 1, xp: 0, data, injuries: [], wins: 0, losses: 0, draws: 0, elo: 1150, alive: true };
 }
 
 function levelUp(rec: FighterRecord, _rng: Rng): string[] {
@@ -104,6 +104,7 @@ class CombatantPF2e extends BaseCombatant {
     this.slots = rec.data.slots ?? 0;
   }
 
+  get inflation() { return Math.max(0, this.rec.level - 1); }
   private get lvl() { return this.rec.level; }
   private rank(k: "weapon" | "armor" | "fort" | "ref" | "will" | "perception") {
     let r = RANKS[this.role][k];
@@ -141,8 +142,8 @@ class CombatantPF2e extends BaseCombatant {
     const map = n === 0 ? 0 : (w.agile ? 4 : 5) * Math.min(2, n);
     const bonus = this.attackBonus(map);
     const r = d20(this.rng).value;
-    const deg = degree(r + bonus, foe.ac, r);
-    ctx.log(`${this.name} Strikes with ${w.name} (${signed(bonus)}${map ? `, MAP -${map}` : ""}): d20=${r} = ${r + bonus} vs AC ${foe.ac} - ${["critical miss", "miss", "hit", "CRIT"][deg]}.`);
+    const deg = degree(r + bonus, ctx.ac(foe), r);
+    ctx.log(`${this.name} Strikes with ${w.name} (${signed(bonus)}${map ? `, MAP -${map}` : ""}): d20=${r} = ${r + bonus} vs AC ${ctx.ac(foe)} - ${["critical miss", "miss", "hit", "CRIT"][deg]}.`);
     if (deg < 2) return false;
     const dice = w.dice + (this.lvl >= 4 ? 1 : 0);
     const ab = w.ranged ? 0 : this.mods.str;
@@ -181,15 +182,15 @@ class CombatantPF2e extends BaseCombatant {
         // Feint (Deception vs Perception DC): off-guard foes take sneak attack damage.
         const r = d20(this.rng).value;
         const bonus = this.mods.cha + prof(1, this.lvl) + (this.lvl >= 1 ? 2 : 0); // Deception, trained + skill increase
-        const deg = degree(r + bonus, foe.perceptionDc(), r);
-        ctx.log(`${this.name} Feints: ${r + bonus} vs DC ${foe.perceptionDc()} - ${deg >= 2 ? "foe is off-guard" : "fails"}.`);
+        const deg = degree(r + bonus, ctx.perception(foe), r);
+        ctx.log(`${this.name} Feints: ${r + bonus} vs DC ${ctx.perception(foe)} - ${deg >= 2 ? "foe is off-guard" : "fails"}.`);
         if (deg >= 2) foe.addCondition("offGuard", 1);
         actions--;
         strikeAll();
         break;
       }
       case "wizard": {
-        if (this.slots > 0 && foe.ac >= 15) {
+        if (this.slots > 0 && ctx.ac(foe) >= 15) {
           this.slots--;
           const darts = 3;
           let total = 0;
@@ -199,7 +200,7 @@ class CombatantPF2e extends BaseCombatant {
         } else {
           const dc = this.spellDc();
           const r = d20(this.rng).value;
-          const save = r + foe.saveBonus("reflex");
+          const save = r + ctx.save(foe, "reflex");
           const deg = degree(save, dc, r);
           ctx.log(`${this.name} casts Electric Arc (DC ${dc}): foe rolls ${save} - ${["critical failure", "failure", "success", "critical success"][deg]}.`);
           const dice = 1 + this.cantripDice();
@@ -260,14 +261,14 @@ class MonsterCombatantPF2e extends BaseCombatant {
       const map = n === 0 ? 0 : (s.agile ? 4 : 5) * n;
       const bonus = s.bonus - map;
       const r = d20(this.rng).value;
-      const deg = degree(r + bonus, foe.ac, r);
-      ctx.log(`${this.name} Strikes with ${s.name} (${signed(bonus)}): d20=${r} = ${r + bonus} vs AC ${foe.ac} - ${["critical miss", "miss", "hit", "CRIT"][deg]}.`);
+      const deg = degree(r + bonus, ctx.ac(foe), r);
+      ctx.log(`${this.name} Strikes with ${s.name} (${signed(bonus)}): d20=${r} = ${r + bonus} vs AC ${ctx.ac(foe)} - ${["critical miss", "miss", "hit", "CRIT"][deg]}.`);
       if (deg < 2) continue;
       const dmg = roll(this.rng, s.dmg) * (deg === 3 ? 2 : 1);
       foe.receiveDamage(dmg, s.type, ctx, `${this.name}'s ${s.name}`);
       if (s.knockdown && !foe.down) {
         const check = d20(this.rng).value + 8;
-        const dc = 10 + foe.saveBonus("reflex");
+        const dc = 10 + ctx.save(foe, "reflex");
         if (check >= dc) { foe.addCondition("prone", 1); ctx.log(`${foe.name} is knocked prone (${check} vs DC ${dc}).`); }
       }
     }

@@ -1,6 +1,17 @@
 import type { Combatant, Condition, DamageType, FightCtx, SaveKind, SystemId } from "./types";
 import type { Rng } from "./rng";
 
+/**
+ * Typical level 1 character hit points per system (class average: 5e ~10.5, Shadowdark ~5.5, PF2e ~18).
+ * Used by the arena's damage translation so one system's damage numbers mean the same fraction of
+ * a foe's health in another system. Measured, not canonical; see docs/ARCHITECTURE.md.
+ */
+export const HP_SCALE: Record<SystemId, { base: number; perLevel: number }> = {
+  dnd5e: { base: 10.5, perLevel: 6.9 },
+  shadowdark: { base: 5.5, perLevel: 3.7 },
+  pf2e: { base: 18, perLevel: 10 },
+};
+
 export type DamageMod = "resist" | "vulnerable" | "immune";
 
 /** Shared plumbing: HP, conditions, damage application, logging. Systems extend this. */
@@ -16,6 +27,15 @@ export abstract class BaseCombatant implements Combatant {
     readonly maxHp: number,
   ) {
     this.hp = maxHp;
+  }
+
+  get hpScale() {
+    const t = HP_SCALE[this.system];
+    return t.base + t.perLevel * (Math.max(1, this.level) - 1);
+  }
+
+  get inflation() {
+    return 0;
   }
 
   get down() {
@@ -54,7 +74,8 @@ export abstract class BaseCombatant implements Combatant {
   }
 
   receiveDamage(amount: number, type: DamageType, ctx: FightCtx, source: string) {
-    const dealt = this.adjustDamage(amount, type);
+    const scaled = amount > 0 ? Math.max(1, Math.round(amount * ctx.damageFactor)) : 0;
+    const dealt = this.adjustDamage(scaled, type);
     this.hp -= dealt;
     ctx.log(`${source}: ${dealt} ${type} to ${this.name} (${Math.max(0, this.hp)}/${this.maxHp} HP).`);
     if (dealt > 0) this.afterDamage(dealt, type, ctx);

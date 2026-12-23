@@ -45,7 +45,13 @@ export class League {
     const vsCharacter = pool.length > 1 && this.rng.chance(1 / 3);
     let b: FighterRecord;
     if (vsCharacter) {
-      b = this.rng.pick(pool.filter((r) => r !== a));
+      // Power-aware matchmaking: prefer opponents with a similar rating, so cross-system
+      // mismatches (e.g. a level 1 Pathfinder 2e fighter vs a level 1 Shadowdark wizard) are rare.
+      const others = pool.filter((r) => r !== a);
+      const weights = others.map((r) => Math.exp(-Math.abs(r.elo - a.elo) / 120));
+      let t = this.rng.next() * weights.reduce((x, y) => x + y, 0);
+      b = others[others.length - 1];
+      for (let i = 0; i < others.length; i++) { t -= weights[i]; if (t <= 0) { b = others[i]; break; } }
     } else {
       const sys = this.systems[this.rng.pick(Object.keys(this.systems) as SystemId[])];
       b = this.pickMonsterFor(sys, a.level);
@@ -94,7 +100,9 @@ export class League {
       else rec.losses++;
 
       // XP: scaled by foe level vs own level; winners get full, losers a quarter.
-      const base = Math.round((100 * Math.max(0.25, this.threatOf(foe))) / Math.max(1, rec.level));
+      // Beating a higher-rated foe is worth more; the multiplier is the foe's expected score against us, clamped.
+      const upset = Math.min(2, Math.max(0.5, 2 * (1 - (i === 0 ? expectA : 1 - expectA))));
+      const base = Math.round((100 * Math.max(0.25, this.threatOf(foe)) * upset) / Math.max(1, rec.level));
       const gained = res.winner === i ? base : res.winner === null ? Math.round(base / 2) : Math.round(base / 4);
       rec.xp += gained;
       notes.push(`${rec.name} gains ${gained} XP.`);

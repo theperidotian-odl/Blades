@@ -14,7 +14,12 @@ export interface FightResult {
 
 const MAX_ROUNDS = 30;
 
-export function runFight(a: Combatant, b: Combatant, rng: Rng): FightResult {
+export interface FightOptions {
+  /** Convert damage between systems by typical HP scale (default true). */
+  normalize?: boolean;
+}
+
+export function runFight(a: Combatant, b: Combatant, rng: Rng, opts: FightOptions = {}): FightResult {
   const log: string[] = [];
   const emit = (round: number) => (text: string) => log.push(round === 0 ? text : `R${round}: ${text}`);
   const sides = [a, b] as const;
@@ -27,12 +32,22 @@ export function runFight(a: Combatant, b: Combatant, rng: Rng): FightResult {
   let round = 0;
   while (round < MAX_ROUNDS && !a.down && !b.down) {
     round++;
-    const ctx = { rng, round, log: emit(round) };
     for (const idx of order) {
       const self = sides[idx];
       const foe = sides[1 - idx];
       if (self.down || foe.down) break;
-      self.takeTurn(foe, ctx);
+      const factor = opts.normalize === false || self.system === foe.system ? 1 : foe.hpScale / self.hpScale;
+      const cross = opts.normalize !== false && self.system !== foe.system;
+      const shift = cross ? self.inflation - foe.inflation : 0;
+      self.takeTurn(foe, {
+        rng,
+        round,
+        log: emit(round),
+        damageFactor: factor,
+        ac: (f) => f.ac + shift,
+        save: (f, k) => f.saveBonus(k) + shift,
+        perception: (f) => f.perceptionDc() + shift,
+      });
     }
   }
 

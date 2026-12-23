@@ -32,7 +32,7 @@ function generate(rng: Rng, name: string): FighterRecord {
   const scores = [0, 0, 0, 0, 0, 0].map(() => roll3d6(rng)).sort((a, b) => b - a);
   const prio: Record<Role, Ab[]> = {
     fighter: ["str", "con", "dex", "wis", "cha", "int"],
-    thief: ["dex", "con", "int", "wis", "cha", "str"],
+    thief: ["dex", "con", "str", "int", "wis", "cha"],
     priest: ["wis", "con", "str", "dex", "cha", "int"],
     wizard: ["int", "dex", "con", "wis", "cha", "str"],
   };
@@ -41,13 +41,14 @@ function generate(rng: Rng, name: string): FighterRecord {
   const data: FighterRecord["data"] = { ancestry, abilities, spellsKnown: [] as string[], mastery: undefined };
   switch (role) {
     case "fighter": Object.assign(data, { weapon: rng.pick(["longsword", "greataxe"]), armor: 13, shield: false }); data.shield = data.weapon === "longsword"; data.mastery = data.weapon; break;
-    case "thief": Object.assign(data, { weapon: "shortsword", armor: 11, shield: false }); break;
+    case "thief": Object.assign(data, { weapon: "dagger", armor: 11, shield: false }); break;
     case "priest": Object.assign(data, { weapon: "mace", armor: 13, shield: true, spellsKnown: ["cure-wounds", "shield-of-faith"] }); break;
     case "wizard": Object.assign(data, { weapon: "staff", armor: 10, shield: false, spellsKnown: ["magic-missile", "mage-armor"] }); break;
   }
   const dwarfBonus = ancestry === "dwarf" ? 2 : 0;
-  data.maxHp = Math.max(1, rng.d(HIT_DIE[role]) + mod(abilities.con) + dwarfBonus);
-  return { id: "", name, system: "shadowdark", kind: "character", role, level: 1, xp: 0, data, injuries: [], wins: 0, losses: 0, draws: 0, elo: 1000, alive: true };
+  // Arena house rule: level 1 fighters start at maximum hit die (the pit does not take fresh recruits).
+  data.maxHp = Math.max(1, HIT_DIE[role] + mod(abilities.con) + dwarfBonus);
+  return { id: "", name, system: "shadowdark", kind: "character", role, level: 1, xp: 0, data, injuries: [], wins: 0, losses: 0, draws: 0, elo: 850, alive: true };
 }
 
 function levelUp(rec: FighterRecord, rng: Rng): string[] {
@@ -124,12 +125,12 @@ class CombatantSD extends BaseCombatant {
     const r = d20(this.rng, mode);
     const prone = foe.hasCondition("prone") && !w.ranged ? 2 : 0;
     const crit = r.value === 20;
-    const hit = r.value !== 1 && (crit || r.value + bonus + prone >= foe.ac);
+    const hit = r.value !== 1 && (crit || r.value + bonus + prone >= ctx.ac(foe));
     const wasHidden = this.hidden;
     this.hidden = false;
-    ctx.log(`${this.name} attacks with ${w.name}: d20=${r.dice.join("/")} ${signed(bonus)} vs AC ${foe.ac} - ${crit ? "CRIT" : hit ? "hit" : "miss"}.`);
+    ctx.log(`${this.name} attacks with ${w.name}: d20=${r.dice.join("/")} ${signed(bonus)} vs AC ${ctx.ac(foe)} - ${crit ? "CRIT" : hit ? "hit" : "miss"}.`);
     if (!hit) return;
-    let dmg = (crit ? rollCrit(this.rng, w.dmg) : roll(this.rng, w.dmg)) + this.damageBonus() + (w.ranged ? 0 : Math.max(0, mod(this.abil.str)));
+    let dmg = (crit ? rollCrit(this.rng, w.dmg) : roll(this.rng, w.dmg)) + this.damageBonus(); // Shadowdark adds no ability modifier to damage
     if (this.role === "thief" && wasHidden) {
       const extra = Math.ceil(this.rec.level / 2) + 0; // Backstab: extra weapon dice vs unaware foes
       for (let i = 0; i < extra; i++) dmg += roll(this.rng, w.dmg);
@@ -175,8 +176,8 @@ class CombatantSD extends BaseCombatant {
       case "thief": {
         if (!this.hidden && ctx.round === 1) {
           const check = d20(this.rng).value + mod(this.abil.dex) + 2; // Thievery bonus
-          this.hidden = check >= foe.perceptionDc();
-          ctx.log(`${this.name} slips into the shadows: ${check} vs ${foe.perceptionDc()} - ${this.hidden ? "unseen" : "spotted"}.`);
+          this.hidden = check >= ctx.perception(foe);
+          ctx.log(`${this.name} slips into the shadows: ${check} vs ${ctx.perception(foe)} - ${this.hidden ? "unseen" : "spotted"}.`);
         }
         this.weaponAttack(foe, ctx);
         break;
@@ -221,8 +222,8 @@ class MonsterCombatantSD extends BaseCombatant {
       if (foe.down) break;
       const r = d20(this.rng);
       const crit = r.value === 20;
-      const hit = r.value !== 1 && (crit || r.value + a.bonus >= foe.ac);
-      ctx.log(`${this.name} uses ${a.name}: d20=${r.value} ${signed(a.bonus)} vs AC ${foe.ac} - ${crit ? "CRIT" : hit ? "hit" : "miss"}.`);
+      const hit = r.value !== 1 && (crit || r.value + a.bonus >= ctx.ac(foe));
+      ctx.log(`${this.name} uses ${a.name}: d20=${r.value} ${signed(a.bonus)} vs AC ${ctx.ac(foe)} - ${crit ? "CRIT" : hit ? "hit" : "miss"}.`);
       if (hit) foe.receiveDamage(crit ? rollCrit(this.rng, a.dmg) : roll(this.rng, a.dmg), a.type, ctx, `${this.name}'s ${a.name}`);
     }
     this.tickConditions();
